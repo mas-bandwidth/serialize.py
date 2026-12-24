@@ -1,0 +1,49 @@
+name: Python pins
+description: >
+  Installs the two CPython releases make/python-toolchain.mk pins with
+  actions/setup-python, and the locked mypy into the floor one from
+  make/python-mypy.lock, each wheel held to its sha256. Names them to the steps
+  that follow as PYTHON_FLOOR, PYTHON and MYPY, which the Makefile reads, and
+  checks that each is the pin. The floor on macOS is the newest release of its
+  series that actions/setup-python offers there, PYTHON_FLOOR_MACOS_VERSION.
+runs:
+  using: composite
+  steps:
+    - name: the versions make/python-toolchain.mk pins
+      id: pin
+      shell: bash
+      run: |
+        set -euo pipefail
+        pin() { sed -n "s/^$1 *:= *//p" make/python-toolchain.mk; }
+        floor=$(pin PYTHON_FLOOR_VERSION)
+        if [ "$RUNNER_OS" = macOS ]; then floor=$(pin PYTHON_FLOOR_MACOS_VERSION); fi
+        echo "floor=$floor" >> "$GITHUB_OUTPUT"
+        echo "current=$(pin PYTHON_CURRENT_VERSION)" >> "$GITHUB_OUTPUT"
+    - name: the floor
+      id: floor
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ steps.pin.outputs.floor }}
+        update-environment: false
+    - name: the current release
+      id: current
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ steps.pin.outputs.current }}
+        update-environment: false
+    - name: the locked analyzer, and the check that all three are the pins
+      shell: bash
+      env:
+        FLOOR: ${{ steps.floor.outputs.python-path }}
+        FLOOR_VERSION: ${{ steps.pin.outputs.floor }}
+        CURRENT: ${{ steps.current.outputs.python-path }}
+      run: |
+        set -euo pipefail
+        make mypy-install PYTHON_FLOOR="$FLOOR"
+        make python-toolchain-check PYTHON_FLOOR="$FLOOR" PYTHON="$CURRENT" MYPY="$FLOOR -I -m mypy" \
+          PYTHON_FLOOR_VERSION="$FLOOR_VERSION"
+        {
+          echo "PYTHON_FLOOR=$FLOOR"
+          echo "PYTHON=$CURRENT"
+          echo "MYPY=$FLOOR -I -m mypy"
+        } >> "$GITHUB_ENV"

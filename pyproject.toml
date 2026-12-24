@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "serialize-py"
+version = "2.3.0"
+description = "A bitpacking serializer for Python, wire compatible with the C++ serialize library and its family"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Más Bandwidth LLC" }]
+
+[project.urls]
+Repository = "https://github.com/mas-bandwidth/serialize.py"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+packages = ["serialize"]
+
+[tool.setuptools.package-data]
+serialize = ["py.typed"]

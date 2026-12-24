@@ -1,0 +1,37 @@
+name: nightly-fuzz
+
+# The time-boxed fuzz and its deterministic replay, once a night, on the same
+# runners as the per-commit job and under the same pins, which
+# .github/actions/python installs first: make/fuzz.mk runs the current
+# interpreter, never one found on PATH. The live run's seed is drawn fresh each
+# night and printed; a failing case is replayed from it.
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+
+      - name: Install the pinned toolchain
+        uses: ./.github/actions/python
+
+      - name: Run the time-boxed fuzz
+        run: |
+          seed=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')
+          echo "replay with: make fuzz FUZZ_SEED=$seed"
+          make fuzz FUZZ_SEED="$seed"
+
+      - name: Run the deterministic replay gate
+        run: make fuzz-replay

@@ -1,0 +1,37 @@
+name: nightly-conformance
+
+# The family corpus at upstream main, once a night, on the same runners as the
+# per-commit job and under the same pins, which .github/actions/python installs
+# first; `make conformance` runs the corpus test on the floor.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conformance-main:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          repository: mas-bandwidth/serialize
+          ref: main
+          path: upstream-serialize
+
+      - name: Install the pinned toolchain
+        uses: ./.github/actions/python
+
+      - name: Run the family corpus at main against this port
+        env:
+          SERIALIZE_CORPUS_DIR: ${{ github.workspace }}/upstream-serialize
+        run: make conformance

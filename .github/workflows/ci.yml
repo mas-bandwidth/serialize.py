@@ -1,0 +1,60 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A superseded pull request run is cancelled; a push to main is grouped by its
+# own sha, so no main tip loses its verdict to the next push.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Every test under the pinned interpreters (make/python-toolchain.mk), which
+  # .github/actions/python installs. Nothing runs an interpreter found on PATH
+  # (make ci-check holds this file to that). A job takes well under two
+  # minutes; the timeout only ends one that hangs.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+
+      - name: Install the pinned toolchain
+        uses: ./.github/actions/python
+
+      - name: Run the test suite (floor, current, mypy --strict, negative control)
+        run: make test
+
+      - name: The documentation's examples and links, and their negative control
+        run: make docs-check docs-check-negative-control
+
+      - name: Replay the saved fuzz corpus, and its negative control
+        run: make fuzz-replay fuzz-replay-negative-control
+
+  # The workflow gate and the release tool's refusals: shell and git only,
+  # reading files in the tree, so this job needs no toolchain.
+  gates:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+
+      - name: Check the workflows hold the pins, and its negative control
+        run: make ci-check ci-check-negative-control
+
+      - name: The release tool's refusals
+        run: make release-negative-control

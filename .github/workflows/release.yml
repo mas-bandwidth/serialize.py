@@ -1,0 +1,54 @@
+name: Release
+
+# A RELEASE vX.Y.Z IS MADE HERE AND NOWHERE ELSE: dispatched by hand with the
+# version, on main, it runs the test suite on the pinned toolchain and then
+# make release (make/release.mk), which refuses by name a version that does
+# not parse as vMAJOR.MINOR.PATCH, one not greater than the newest v tag, an
+# existing tag, a commit that is not on main and a version other than the one
+# pyproject.toml states, and otherwise tags that one commit with that one
+# annotated tag and pushes only that tag. Nothing is published to PyPI.
+#
+#   gh workflow run release.yml --ref main -f version=vX.Y.Z
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'the release version, vMAJOR.MINOR.PATCH, greater than the newest v tag'
+        required: true
+        type: string
+
+# Releases are serial: two dispatches must not both read the same newest tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          # every tag (the newest v tag) and main's ancestry are inputs
+          fetch-depth: 0
+
+      - name: Install the pinned toolchain
+        uses: ./.github/actions/python
+
+      - name: Run the test suite on the pins
+        run: make test
+
+      - name: Make the release tag
+        env:
+          # passed through the environment, never interpolated into the script
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin main
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          make release RELEASE_COMMIT="$GITHUB_SHA" PUSH=1
